@@ -361,8 +361,8 @@ class JellyHASessionCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
         self._device_id: str | None = None
         # Cache signed URLs by (item_id, image_type, tag) -> (url, monotonic timestamp)
         self._url_cache: dict[tuple[str, str, str], tuple[str, float]] = {}
-        # Local cache for chapters
-        self._item_cache: dict[str, list[dict[str, Any]]] = {}
+        # Local cache for item details (chapters, year, genres)
+        self._item_cache: dict[str, dict[str, Any]] = {}
 
         if self._ws_client:
             self._ws_client.set_on_session_update(self._handle_ws_session_update)
@@ -384,7 +384,7 @@ class JellyHASessionCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
             _LOGGER.error("Failed to fetch users: %s", err)
 
     async def _async_enrich_sessions_data(self, sessions: list[dict[str, Any]]) -> None:
-        """Fetch missing item details like chapters."""
+        """Fetch missing item details like chapters, year and genres."""
         for s in sessions:
             if "NowPlayingItem" in s:
                 item_id = s["NowPlayingItem"].get("Id")
@@ -392,10 +392,21 @@ class JellyHASessionCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                     if item_id not in self._item_cache:
                         try:
                             full_item = await self._api.get_item(s.get("UserId"), item_id)
-                            self._item_cache[item_id] = full_item.get("Chapters", [])
+                            self._item_cache[item_id] = {
+                                "chapters": full_item.get("Chapters", []),
+                                "production_year": full_item.get("ProductionYear"),
+                                "genres": full_item.get("Genres", []),
+                            }
                         except Exception:
-                            self._item_cache[item_id] = []
-                    s["jellyha_chapters"] = self._item_cache[item_id]
+                            self._item_cache[item_id] = {
+                                "chapters": [],
+                                "production_year": None,
+                                "genres": [],
+                            }
+                    cached = self._item_cache[item_id]
+                    s["jellyha_chapters"] = cached.get("chapters", [])
+                    s["jellyha_production_year"] = cached.get("production_year")
+                    s["jellyha_genres"] = cached.get("genres", [])
 
     async def _async_update_data(self) -> list[dict[str, Any]]:
         """Fetch sessions from Jellyfin API."""

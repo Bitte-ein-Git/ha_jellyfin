@@ -337,6 +337,17 @@ class JellyHAUserMediaPlayer(
         return str(episode) if episode is not None else None
 
     @property
+    def media_year(self) -> int | None:
+        """Return the release year of current playing media."""
+        session = self._get_active_session()
+        if not session:
+            return None
+        year = session.get("jellyha_production_year")
+        if year is None:
+            year = session.get("NowPlayingItem", {}).get("ProductionYear")
+        return int(year) if year is not None else None
+
+    @property
     def media_image_url(self) -> str | None:
         """Return the image URL of current playing media (signed poster)."""
         session = self._get_active_session()
@@ -425,7 +436,20 @@ class JellyHAUserMediaPlayer(
         attrs["item_id"] = item.get("Id")
         attrs["media_type"] = item.get("Type")
         attrs["library_name"] = item.get("CollectionName")
-        
+
+        year = session.get("jellyha_production_year")
+        if year is None:
+            year = item.get("ProductionYear")
+        if year is not None:
+            attrs["media_year"] = int(year)
+
+        genres = session.get("jellyha_genres")
+        if not genres:
+            genres = item.get("Genres") or []
+        if genres:
+            attrs["media_genre"] = ", ".join(genres) if isinstance(genres, list) else str(genres)
+            attrs["media_genres"] = genres if isinstance(genres, list) else [str(genres)]
+
         chap_info = self._get_chapter_info(session)
         if chap_info:
             attrs["chapter_no"] = f"{chap_info[0]}/{chap_info[1]}"
